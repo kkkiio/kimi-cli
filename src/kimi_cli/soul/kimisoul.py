@@ -53,6 +53,7 @@ from kimi_cli.soul.compaction import (
     should_auto_compact,
 )
 from kimi_cli.soul.context import Context
+from kimi_cli.soul.context_breakdown import estimate_request_context_breakdown
 from kimi_cli.soul.dynamic_injection import (
     DynamicInjection,
     DynamicInjectionProvider,
@@ -1074,8 +1075,11 @@ class KimiSoul:
         # ═══════════════════════════════════════════════════════════════════════
         # 2e.4. LLM CALL WITH RETRY
         # ═══════════════════════════════════════════════════════════════════════
+        request_tools = self._agent.toolset.tools
+
         async def _run_step_once() -> StepResult:
             """Single LLM invocation (wrapped by retry + connection recovery)."""
+            nonlocal request_tools
             # ── 2e.4.1. Toolset begin_step ────────────────────────────────────
             if isinstance(self._agent.toolset, KimiToolset):
                 self._agent.toolset.begin_step(
@@ -1085,6 +1089,7 @@ class KimiSoul:
                 )
             # ── 2e.4.2. kosong.step ───────────────────────────────────────────
             # run an LLM step (may be interrupted)
+            request_tools = self._agent.toolset.tools
             return await kosong.step(
                 chat_provider,
                 self._agent.system_prompt,
@@ -1149,6 +1154,11 @@ class KimiSoul:
             status_update.context_usage = snap.context_usage
             status_update.context_tokens = snap.context_tokens
             status_update.max_context_tokens = snap.max_context_tokens
+            status_update.context_breakdown = estimate_request_context_breakdown(
+                system_prompt=self._agent.system_prompt,
+                tools=request_tools,
+                history=effective_history,
+            )
         wire_send(status_update)
 
         # ═══════════════════════════════════════════════════════════════════════

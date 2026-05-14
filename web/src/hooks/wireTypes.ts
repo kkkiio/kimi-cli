@@ -136,6 +136,8 @@ export type TokenUsage = {
   input_cache_creation: number;
 };
 
+export type ContextBreakdownCategory = "system" | "tools" | "rules" | "skills" | "conversation";
+
 export type StatusUpdateEvent = {
   type: "StatusUpdate";
   payload: {
@@ -143,6 +145,7 @@ export type StatusUpdateEvent = {
     token_usage?: TokenUsage | null;
     message_id?: string;
     plan_mode?: boolean | null;
+    context_breakdown?: Record<ContextBreakdownCategory, number> | null;
   };
 };
 

@@ -73,6 +73,7 @@ async def compact(soul: KimiSoul, args: str):
             context_usage=snap.context_usage,
             context_tokens=snap.context_tokens,
             max_context_tokens=snap.max_context_tokens,
+            context_breakdown={},
         )
     )
 
@@ -90,6 +91,7 @@ async def clear(soul: KimiSoul, args: str):
             context_usage=snap.context_usage,
             context_tokens=snap.context_tokens,
             max_context_tokens=snap.max_context_tokens,
+            context_breakdown={},
         )
     )
 

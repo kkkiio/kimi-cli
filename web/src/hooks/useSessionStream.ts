@@ -120,6 +120,7 @@ import { getAuthToken } from "@/lib/auth";
 import {
   type ContentPart,
   type TokenUsage,
+  type ContextBreakdownCategory,
   type WireMessage,
   type WireEvent,
   type ToolCallState,
@@ -259,6 +260,8 @@ type UseSessionStreamReturn = {
   contextUsage: number;
   /** Current token usage for the active step, if available */
   tokenUsage: TokenUsage | null;
+  /** Context breakdown by category */
+  contextBreakdown: Record<ContextBreakdownCategory, number> | null;
   /** Current step number */
   currentStep: number;
   /** Whether connected to the session stream */
@@ -337,6 +340,10 @@ export function useSessionStream(
   );
   const [contextUsage, setContextUsage] = useState(0);
   const [tokenUsage, setTokenUsage] = useState<TokenUsage | null>(null);
+  const [contextBreakdown, setContextBreakdown] = useState<Record<
+    ContextBreakdownCategory,
+    number
+  > | null>(null);
   const [planMode, setPlanMode] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
@@ -998,6 +1005,7 @@ export function useSessionStream(
     setCurrentStep(0);
     setContextUsage(0);
     setTokenUsage(null);
+    setContextBreakdown(null);
     setPlanMode(false);
     setError(null);
     setSessionStatus(null);
@@ -1897,6 +1905,12 @@ export function useSessionStream(
           const nextTokenUsage = event.payload.token_usage;
           if (nextTokenUsage) {
             setTokenUsage(nextTokenUsage);
+          }
+          const nextContextBreakdown = event.payload.context_breakdown;
+          if (nextContextBreakdown !== undefined && nextContextBreakdown !== null) {
+            setContextBreakdown(
+              Object.keys(nextContextBreakdown).length > 0 ? nextContextBreakdown : null,
+            );
           }
 
           const nextPlanMode = event.payload.plan_mode;
@@ -3082,6 +3096,7 @@ export function useSessionStream(
     isAwaitingFirstResponse,
     contextUsage,
     tokenUsage,
+    contextBreakdown,
     currentStep,
     isConnected,
     isReplayingHistory,

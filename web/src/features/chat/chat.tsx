@@ -53,6 +53,8 @@ type ChatWorkspaceProps = {
   contextUsage?: number;
   /** Current step token usage from backend */
   tokenUsage?: TokenUsage | null;
+  /** Context breakdown from backend */
+  contextBreakdown?: Record<string, number> | null;
   /** Current step number */
   currentStep?: number;
   /** Current session configuration */
@@ -106,6 +108,7 @@ export const ChatWorkspace = memo(function ChatWorkspaceComponent({
   sessionDescription,
   contextUsage = 0,
   tokenUsage = null,
+  contextBreakdown = null,
   currentStep = 0,
   currentSession,
   isReplayingHistory = false,
@@ -350,6 +353,7 @@ export const ChatWorkspace = memo(function ChatWorkspaceComponent({
                       usedTokens={usedTokens}
                       maxTokens={maxTokens}
                       tokenUsage={tokenUsage}
+                      contextBreakdown={contextBreakdown}
                     />
                   </div>
                 )}

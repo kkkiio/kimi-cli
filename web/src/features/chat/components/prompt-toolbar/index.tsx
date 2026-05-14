@@ -31,6 +31,7 @@ type PromptToolbarProps = {
   usedTokens?: number;
   maxTokens?: number;
   tokenUsage?: TokenUsage | null;
+  contextBreakdown?: Record<string, number> | null;
 };
 
 // ─── Main toolbar ────────────────────────────────────────────
@@ -45,6 +46,7 @@ export const PromptToolbar = memo(function PromptToolbarComponent({
   usedTokens,
   maxTokens,
   tokenUsage,
+  contextBreakdown,
 }: PromptToolbarProps): ReactElement | null {
   const queue = useQueueStore((s) => s.queue);
   const todoItems = useToolEventsStore((s) => s.todoItems);
@@ -133,6 +135,7 @@ export const PromptToolbar = memo(function PromptToolbarComponent({
             usedTokens={usedTokens!}
             maxTokens={maxTokens!}
             tokenUsage={tokenUsage ?? null}
+            contextBreakdown={contextBreakdown ?? null}
             className="ml-auto"
           />
         )}

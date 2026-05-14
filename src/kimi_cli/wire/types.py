@@ -193,6 +193,8 @@ class StatusUpdate(BaseModel):
     """Whether plan mode (read-only) is active. None means no change."""
     mcp_status: MCPStatusSnapshot | None = None
     """The current MCP startup snapshot. None means no change."""
+    context_breakdown: dict[str, float] | None = None
+    """Breakdown of context ratio across different logical categories."""
 
 
 class Notification(BaseModel):
