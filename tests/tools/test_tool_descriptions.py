@@ -240,7 +240,7 @@ Read text content from a file.
 - A `<system>` tag will be given before the read file content.
 - The system will notify you when there is anything wrong when reading the file.
 - This tool is a tool that you typically want to use in parallel. Always read multiple files in one response when possible.
-- This tool can only read text files. To read images or videos, use other appropriate tools. To list directories, use the Glob tool or `ls` command via the Shell tool. To read other file types, use appropriate commands via the Shell tool.
+- This tool can only read text files. To read images or videos, use other appropriate tools. To find files, use the Glob tool. To list directories, use the `ls` command via the Shell tool. To read other file types, use appropriate commands via the Shell tool.
 - If the file doesn't exist or path is invalid, an error will be returned.
 - If you want to search for a certain content/pattern, prefer Grep tool over ReadFile.
 - Content will be returned with a line number before each line like `cat -n` format.
@@ -264,7 +264,7 @@ Read media content from a file.
 - A `<system>` tag will be given before the read file content.
 - The system will notify you when there is anything wrong when reading the file.
 - This tool is a tool that you typically want to use in parallel. Always read multiple files in one response when possible.
-- This tool can only read image or video files. To read other types of files, use the ReadFile tool. To list directories, use the Glob tool or `ls` command via the Shell tool.
+- This tool can only read image or video files. To read other types of files, use the ReadFile tool. To find files, use the Glob tool. To list directories, use the `ls` command via the Shell tool.
 - If the file doesn't exist or path is invalid, an error will be returned.
 - The maximum size that can be read is 100MB. An error will be returned if the file is larger than this limit.
 - The media content will be returned in a form that you can directly view and understand.
@@ -284,23 +284,25 @@ def test_glob_description(runtime):
     assert windows_path_hint not in glob_tool.base.description
     assert glob_tool.base.description == snapshot(
         """\
-Find files and directories using glob patterns. This tool supports standard glob syntax like `*`, `?`, and `**` for recursive searches.
+Find files using glob patterns. Uses ripgrep under the hood for fast matching with `.gitignore` awareness.
 
 **When to use:**
+
 - Find files matching specific patterns (e.g., all Python files: `*.py`)
-- Search for files recursively in subdirectories (e.g., `src/**/*.js`)
+- Search for files recursively in subdirectories (e.g., `src/**/*.js`, `**/*.cs`)
 - Locate configuration files (e.g., `*.config.*`, `*.json`)
 - Find test files (e.g., `test_*.py`, `*_test.go`)
 
 **Example patterns:**
-- `*.py` - All Python files in current directory
-- `src/**/*.js` - All JavaScript files in src directory recursively
-- `test_*.py` - Python test files starting with "test_"
+
+- `*.py` - All Python files (recursively)
+- `**/*.cs` - All C# files in the entire project
+- `src/**/*.js` - All JavaScript files under `src/`
+- `test_*.py` - Python test files starting with "test\\_"
 - `*.config.{js,ts}` - Config files with .js or .ts extension
 
-**Bad example patterns:**
-- `**`, `**/*.py` - Any pattern starting with '**' will be rejected. Because it would recursively search all directories and subdirectories, which is very likely to yield large result that exceeds your context size. Always use more specific patterns like `src/**/*.py` instead.
-- `node_modules/**/*.js` - Although this does not start with '**', it would still highly possible to yield large result because `node_modules` is well-known to contain too many directories and files. Avoid recursively searching in such directories, other examples include `venv`, `.venv`, `__pycache__`, `target`. If you really need to search in a dependency, use more specific patterns like `node_modules/react/src/*` instead.
+Results are sorted by modification time (newest first) and limited to 1000 matches.
+Use more specific patterns when you expect many results.
 """
     )
 
@@ -314,25 +316,27 @@ def test_glob_description_on_windows(runtime):
     assert windows_path_hint in glob_tool.base.description
     assert glob_tool.base.description == snapshot(
         """\
-Find files and directories using glob patterns. This tool supports standard glob syntax like `*`, `?`, and `**` for recursive searches.
+Find files using glob patterns. Uses ripgrep under the hood for fast matching with `.gitignore` awareness.
 
 On Windows, the `directory` parameter accepts both Windows native paths (`C:\\Users\\foo`) and POSIX-style paths (`/c/Users/foo`, `/cygdrive/c/Users/foo`). Returned paths are in Windows native form with backslashes (NOT POSIX) — convert to forward slashes before using them in Shell commands.
 
 **When to use:**
+
 - Find files matching specific patterns (e.g., all Python files: `*.py`)
-- Search for files recursively in subdirectories (e.g., `src/**/*.js`)
+- Search for files recursively in subdirectories (e.g., `src/**/*.js`, `**/*.cs`)
 - Locate configuration files (e.g., `*.config.*`, `*.json`)
 - Find test files (e.g., `test_*.py`, `*_test.go`)
 
 **Example patterns:**
-- `*.py` - All Python files in current directory
-- `src/**/*.js` - All JavaScript files in src directory recursively
-- `test_*.py` - Python test files starting with "test_"
+
+- `*.py` - All Python files (recursively)
+- `**/*.cs` - All C# files in the entire project
+- `src/**/*.js` - All JavaScript files under `src/`
+- `test_*.py` - Python test files starting with "test\\_"
 - `*.config.{js,ts}` - Config files with .js or .ts extension
 
-**Bad example patterns:**
-- `**`, `**/*.py` - Any pattern starting with '**' will be rejected. Because it would recursively search all directories and subdirectories, which is very likely to yield large result that exceeds your context size. Always use more specific patterns like `src/**/*.py` instead.
-- `node_modules/**/*.js` - Although this does not start with '**', it would still highly possible to yield large result because `node_modules` is well-known to contain too many directories and files. Avoid recursively searching in such directories, other examples include `venv`, `.venv`, `__pycache__`, `target`. If you really need to search in a dependency, use more specific patterns like `node_modules/react/src/*` instead.
+Results are sorted by modification time (newest first) and limited to 1000 matches.
+Use more specific patterns when you expect many results.
 """
     )
 

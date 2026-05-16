@@ -254,7 +254,7 @@ async def _download_and_install_rg(bin_name: str) -> Path:
     return destination
 
 
-async def _ensure_rg_path() -> str:
+async def ensure_rg_path() -> str:
     bin_name = _rg_binary_name()
     existing = _find_existing_rg(bin_name)
     if existing:
@@ -269,9 +269,16 @@ async def _ensure_rg_path() -> str:
         return str(downloaded)
 
 
+def rg_subprocess_env() -> dict[str, str]:
+    """Return an environment for deterministic ripgrep subprocesses."""
+    env = os.environ.copy()
+    env.pop("RIPGREP_CONFIG_PATH", None)
+    return env
+
+
 def _build_rg_args(rg_path: str, params: Params, *, single_threaded: bool = False) -> list[str]:
     """Build ripgrep command-line arguments from Params."""
-    args: list[str] = [rg_path]
+    args: list[str] = [rg_path, "--no-config"]
 
     # Fixed args
     if params.output_mode != "content":
@@ -370,6 +377,10 @@ async def _kill_process(process: asyncio.subprocess.Process) -> None:
         await process.wait()
 
 
+read_rg_stream = _read_stream
+kill_rg_process = _kill_process
+
+
 def _is_eagain(stderr: str) -> bool:
     return "os error 11" in stderr or "Resource temporarily unavailable" in stderr
 
@@ -394,7 +405,7 @@ class Grep(CallableTool2[Params]):
             message = ""
 
             # Build rg command
-            rg_path = await _ensure_rg_path()
+            rg_path = await ensure_rg_path()
             logger.debug("Using ripgrep binary: {rg_bin}", rg_bin=rg_path)
             args = _build_rg_args(rg_path, params, single_threaded=_retry)
 
@@ -403,6 +414,7 @@ class Grep(CallableTool2[Params]):
                 *args,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                env=rg_subprocess_env(),
             )
 
             # Stream stdout/stderr incrementally with buffer limit

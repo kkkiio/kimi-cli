@@ -685,6 +685,7 @@ def test_build_rg_args_defaults():
     args = _build_rg_args("/usr/bin/rg", Params(pattern="test", path="/tmp"))
 
     # Fixed params always present
+    assert "--no-config" in args
     assert "--hidden" in args
     assert "--max-columns" in args
     for vcs in (".git", ".svn", ".hg", ".bzr", ".jj", ".sl"):
@@ -845,6 +846,25 @@ async def test_grep_include_ignored_default_false(grep_tool: Grep):
     """By default, include_ignored should be False (respect .gitignore)."""
     params = Params(pattern="test", path="/tmp")
     assert params.include_ignored is False
+
+
+async def test_grep_ignores_ripgrep_config(grep_tool: Grep, monkeypatch: pytest.MonkeyPatch):
+    """User ripgrep config must not change Grep semantics."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        (root / "src").mkdir()
+        (root / "src" / "app.py").write_text("needle\n")
+        config = root / "ripgreprc"
+        config.write_text("--max-depth=0\n")
+        monkeypatch.setenv("RIPGREP_CONFIG_PATH", str(config))
+
+        result = await grep_tool(
+            Params(pattern="needle", path=temp_dir, output_mode="files_with_matches")
+        )
+
+        assert not result.is_error
+        assert isinstance(result.output, str)
+        assert "src/app.py" in result.output.replace("\\", "/")
 
 
 def test_build_rg_args_include_ignored():

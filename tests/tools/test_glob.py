@@ -41,7 +41,7 @@ async def test_glob_simple_pattern(glob_tool: Glob, test_files: KaosPath):
     assert not result.is_error
     assert isinstance(result.output, str)
     assert "setup.py" in result.output
-    assert "Found 1 matches" in result.message
+    assert "Found 7 matches" in result.message
 
 
 async def test_glob_multiple_matches(glob_tool: Glob, test_files: KaosPath):
@@ -51,16 +51,20 @@ async def test_glob_multiple_matches(glob_tool: Glob, test_files: KaosPath):
     assert not result.is_error
     assert isinstance(result.output, str)
     assert "README.md" in result.output
-    assert "Found 1 matches" in result.message
+    assert "Found 3 matches" in result.message
 
 
-async def test_glob_recursive_pattern_prohibited(glob_tool: Glob, test_files: KaosPath):
-    """Test that recursive glob pattern starting with **/ is prohibited."""
+async def test_glob_recursive_pattern_allowed(glob_tool: Glob, test_files: KaosPath):
+    """Test that recursive glob pattern starting with **/ is supported via ripgrep."""
     result = await glob_tool(Params(pattern="**/*.py", directory=str(test_files)))
 
-    assert result.is_error
-    assert "starts with '**' which is not allowed" in result.message
-    assert "Unsafe pattern" in result.brief
+    assert not result.is_error
+    assert isinstance(result.output, str)
+    output = result.output.replace("\\", "/")
+    assert "setup.py" in output
+    assert "src/main.py" in output
+    assert "src/main/app.py" in output
+    assert "Found 7 matches" in result.message
 
 
 async def test_glob_safe_recursive_pattern(glob_tool: Glob, test_files: KaosPath):
@@ -88,7 +92,7 @@ async def test_glob_specific_directory(glob_tool: Glob, test_files: KaosPath):
     assert isinstance(result.output, str)
     assert "main.py" in result.output
     assert "utils.py" in result.output
-    assert "Found 2 matches" in result.message
+    assert "Found 6 matches" in result.message
 
 
 async def test_glob_recursive_in_subdirectory(glob_tool: Glob, test_files: KaosPath):
@@ -123,23 +127,6 @@ async def test_glob_no_matches(glob_tool: Glob, test_files: KaosPath):
     assert not result.is_error
     assert result.output == ""
     assert "No matches found" in result.message
-
-
-async def test_glob_exclude_directories(glob_tool: Glob, temp_work_dir: KaosPath):
-    """Test glob with include_dirs=False."""
-    # Create both files and directories
-    await (temp_work_dir / "test_file.txt").write_text("content")
-    await (temp_work_dir / "test_dir").mkdir()
-
-    result = await glob_tool(
-        Params(pattern="test_*", directory=str(temp_work_dir), include_dirs=False)
-    )
-
-    assert not result.is_error
-    assert isinstance(result.output, str)
-    assert "test_file.txt" in result.output
-    assert "test_dir" not in result.output
-    assert "Found 1 matches" in result.message
 
 
 async def test_glob_with_relative_path(glob_tool: Glob):
@@ -227,9 +214,8 @@ async def test_glob_max_matches_limit(glob_tool: Glob, temp_work_dir: KaosPath):
     assert f"Only the first {MAX_MATCHES} matches are returned" in result.message
 
 
-async def test_glob_enhanced_double_star_validation(glob_tool: Glob, temp_work_dir: KaosPath):
-    """Test enhanced ** pattern validation with directory listing."""
-    # Create some top-level files and directories for listing
+async def test_glob_double_star_pattern(glob_tool: Glob, temp_work_dir: KaosPath):
+    """Test that ** patterns are supported via ripgrep."""
     await (temp_work_dir / "file1.txt").write_text("content1")
     await (temp_work_dir / "file2.py").write_text("content2")
     await (temp_work_dir / "src").mkdir()
@@ -237,15 +223,10 @@ async def test_glob_enhanced_double_star_validation(glob_tool: Glob, temp_work_d
 
     result = await glob_tool(Params(pattern="**/*.txt", directory=str(temp_work_dir)))
 
-    assert result.is_error
-    assert "starts with '**' which is not allowed" in result.message
-    assert "Use more specific patterns instead" in result.message
-    # Should include directory listing
+    assert not result.is_error
     assert isinstance(result.output, str)
     assert "file1.txt" in result.output
-    assert "file2.py" in result.output
-    assert "src" in result.output
-    assert "docs" in result.output
+    assert "Found 1 matches" in result.message
 
 
 async def test_glob_exactly_max_matches(glob_tool: Glob, temp_work_dir: KaosPath):
@@ -288,12 +269,16 @@ async def test_glob_complex_pattern(glob_tool: Glob, test_files: KaosPath):
 
 
 async def test_glob_wildcard_with_double_star_patterns(glob_tool: Glob, test_files: KaosPath):
-    """Test various patterns with ** that are allowed."""
-    # Test pattern with ** in the middle
+    """Test various patterns with ** that are supported."""
+    # Test pattern with ** at the beginning
     result = await glob_tool(Params(pattern="**/main/*.py", directory=str(test_files)))
 
-    assert result.is_error
-    assert "starts with '**' which is not allowed" in result.message
+    assert not result.is_error
+    assert isinstance(result.output, str)
+    output = result.output.replace("\\", "/")
+    assert "src/main/app.py" in output
+    assert "src/main/config.py" in output
+    assert "Found 2 matches" in result.message
 
     # Test pattern with ** not at the beginning
     result = await glob_tool(Params(pattern="src/**/test_*.py", directory=str(test_files)))
@@ -306,7 +291,7 @@ async def test_glob_wildcard_with_double_star_patterns(glob_tool: Glob, test_fil
 
 
 async def test_glob_pattern_edge_cases(glob_tool: Glob, test_files: KaosPath):
-    """Test edge cases for pattern validation."""
+    """Test edge cases for pattern matching."""
     # Test pattern that has ** but not at the start
     result = await glob_tool(Params(pattern="src/**", directory=str(test_files)))
     assert not result.is_error
@@ -315,10 +300,11 @@ async def test_glob_pattern_edge_cases(glob_tool: Glob, test_files: KaosPath):
     result = await glob_tool(Params(pattern="*.py", directory=str(test_files)))
     assert not result.is_error
 
-    # Test pattern that starts with **/
+    # Test pattern that starts with **/ (now supported via ripgrep)
     result = await glob_tool(Params(pattern="**/*.txt", directory=str(test_files)))
-    assert result.is_error
-    assert "starts with '**' which is not allowed" in result.message
+    assert not result.is_error
+    assert isinstance(result.output, str)
+    assert "No matches found" in result.message
 
 
 async def test_glob_hidden_files(glob_tool: Glob, temp_work_dir: KaosPath):
@@ -362,3 +348,33 @@ async def test_glob_hidden_directory_contents(glob_tool: Glob, temp_work_dir: Ka
     assert isinstance(result.output, str)
     output = result.output.replace("\\", "/")
     assert ".github/workflows/ci.yml" in output
+
+
+async def test_glob_excludes_git_directory(glob_tool: Glob, temp_work_dir: KaosPath):
+    """.git internals should not be returned even though hidden files are included."""
+    await (temp_work_dir / ".git" / "hooks").mkdir(parents=True)
+    await (temp_work_dir / ".git" / "hooks" / "pre-push.sample").write_text("ignored")
+    await (temp_work_dir / "visible.sample").write_text("visible")
+
+    result = await glob_tool(Params(pattern="*.sample", directory=str(temp_work_dir)))
+
+    assert not result.is_error
+    assert "visible.sample" in result.output
+    assert ".git" not in result.output
+
+
+async def test_glob_ignores_ripgrep_config(
+    glob_tool: Glob, temp_work_dir: KaosPath, monkeypatch: pytest.MonkeyPatch
+):
+    """User ripgrep config must not change Glob semantics."""
+    await (temp_work_dir / "src").mkdir()
+    await (temp_work_dir / "src" / "app.py").write_text("pass")
+    config = temp_work_dir / "ripgreprc"
+    await config.write_text("--max-depth=0\n")
+    monkeypatch.setenv("RIPGREP_CONFIG_PATH", str(config))
+
+    result = await glob_tool(Params(pattern="**/*.py", directory=str(temp_work_dir)))
+
+    assert not result.is_error
+    assert isinstance(result.output, str)
+    assert "src/app.py" in result.output.replace("\\", "/")

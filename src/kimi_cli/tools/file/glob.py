@@ -1,5 +1,7 @@
 """Glob tool implementation."""
 
+import asyncio
+import os
 from pathlib import Path
 from typing import override
 
@@ -8,16 +10,35 @@ from kosong.tooling import CallableTool2, ToolError, ToolOk, ToolReturnValue
 from pydantic import BaseModel, Field
 
 from kimi_cli.soul.agent import Runtime
+from kimi_cli.tools.file.grep_local import (
+    RG_MAX_BUFFER,
+    RG_TIMEOUT,
+    ensure_rg_path,
+    kill_rg_process,
+    read_rg_stream,
+    rg_subprocess_env,
+)
 from kimi_cli.tools.utils import load_desc
 from kimi_cli.utils.logging import logger
 from kimi_cli.utils.path import (
     is_within_directory,
     is_within_workspace,
     kaos_path_from_user_input,
-    list_directory,
 )
 
 MAX_MATCHES = 1000
+
+
+class Params(BaseModel):
+    pattern: str = Field(description="Glob pattern to match files.")
+    directory: str | None = Field(
+        description=(
+            "Absolute path to the directory to search in (defaults to working directory)."
+        ),
+        default=None,
+    )
+
+
 GLOB_DESC_PATH = Path(__file__).parent / "glob.md"
 WINDOWS_PATH_HINT = (
     "On Windows, the `directory` parameter accepts both Windows native paths "
@@ -28,67 +49,34 @@ WINDOWS_PATH_HINT = (
 )
 
 
-def _description_for_os(os_kind: str) -> str:
-    return load_desc(
-        GLOB_DESC_PATH,
-        {
-            "MAX_MATCHES": str(MAX_MATCHES),
-            "WINDOWS_PATH_HINT": WINDOWS_PATH_HINT if os_kind == "Windows" else "",
-        },
-    )
-
-
-class Params(BaseModel):
-    pattern: str = Field(description=("Glob pattern to match files/directories."))
-    directory: str | None = Field(
-        description=(
-            "Absolute path to the directory to search in (defaults to working directory)."
-        ),
-        default=None,
-    )
-    include_dirs: bool = Field(
-        description="Whether to include directories in results.",
-        default=True,
-    )
-
-
 class Glob(CallableTool2[Params]):
     name: str = "Glob"
-    description: str = _description_for_os("")
+    description: str = ""
     params: type[Params] = Params
 
     def __init__(self, runtime: Runtime) -> None:
-        super().__init__(description=_description_for_os(runtime.environment.os_kind))
+        super().__init__(
+            description=load_desc(
+                GLOB_DESC_PATH,
+                {
+                    "MAX_MATCHES": str(MAX_MATCHES),
+                    "WINDOWS_PATH_HINT": (
+                        WINDOWS_PATH_HINT if runtime.environment.os_kind == "Windows" else ""
+                    ),
+                },
+            )
+        )
         self._work_dir = runtime.builtin_args.KIMI_WORK_DIR
         self._additional_dirs = runtime.additional_dirs
         self._skills_dirs = runtime.skills_dirs
-
-    async def _validate_pattern(self, pattern: str) -> ToolError | None:
-        """Validate that the pattern is safe to use."""
-        if pattern.startswith("**"):
-            ls_result = await list_directory(self._work_dir)
-            return ToolError(
-                output=ls_result,
-                message=(
-                    f"Pattern `{pattern}` starts with '**' which is not allowed. "
-                    "This would recursively search all directories and may include large "
-                    "directories like `node_modules`. Use more specific patterns instead. "
-                    "For your convenience, a list of all files and directories in the "
-                    "top level of the working directory is provided below."
-                ),
-                brief="Unsafe pattern",
-            )
-        return None
 
     async def _validate_directory(self, directory: KaosPath) -> ToolError | None:
         """Validate that the directory is safe to search."""
         resolved_dir = directory.canonical()
 
-        # Allow directories within the workspace (work_dir or additional dirs)
         if is_within_workspace(resolved_dir, self._work_dir, self._additional_dirs):
             return None
 
-        # Allow directories within any discovered skills root
         if any(is_within_directory(resolved_dir, d) for d in self._skills_dirs):
             return None
 
@@ -104,13 +92,10 @@ class Glob(CallableTool2[Params]):
     @override
     async def __call__(self, params: Params) -> ToolReturnValue:
         try:
-            # Validate pattern safety
-            pattern_error = await self._validate_pattern(params.pattern)
-            if pattern_error:
-                return pattern_error
-
             dir_path = (
-                kaos_path_from_user_input(params.directory) if params.directory else self._work_dir
+                self._work_dir
+                if params.directory is None
+                else kaos_path_from_user_input(params.directory)
             )
 
             if not dir_path.is_absolute():
@@ -138,36 +123,120 @@ class Glob(CallableTool2[Params]):
                     brief="Invalid directory",
                 )
 
-            # Perform the glob search - users can use ** directly in pattern
-            matches: list[KaosPath] = []
-            async for match in dir_path.glob(params.pattern):
-                matches.append(match)
+            # Ensure ripgrep binary is available
+            rg_path = await ensure_rg_path()
 
-            # Filter out directories if not requested
-            if not params.include_dirs:
-                matches = [p for p in matches if await p.is_file()]
+            # Run rg from the search directory so that --glob patterns are relative to it.
+            # Use '.' as the search path and set cwd to the directory.
+            search_dir = str(dir_path)
+            args: list[str] = [
+                rg_path,
+                "--no-config",
+                "--files",
+                "--hidden",
+                "--glob=!.git/*",
+                f"--glob={params.pattern}",
+                ".",
+            ]
 
-            # Sort for consistent output
-            matches.sort()
-
-            # Limit matches
-            message = (
-                f"Found {len(matches)} matches for pattern `{params.pattern}`."
-                if len(matches) > 0
-                else f"No matches found for pattern `{params.pattern}`."
+            process = await asyncio.create_subprocess_exec(
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=search_dir,
+                env=rg_subprocess_env(),
             )
-            if len(matches) > MAX_MATCHES:
-                matches = matches[:MAX_MATCHES]
+
+            stdout_buf = bytearray()
+            stderr_buf = bytearray()
+            timed_out = False
+            stdout_truncated_flag: list[bool] = [False]
+
+            try:
+                assert process.stdout is not None
+                assert process.stderr is not None
+                await asyncio.wait_for(
+                    asyncio.gather(
+                        read_rg_stream(
+                            process.stdout, stdout_buf, RG_MAX_BUFFER, stdout_truncated_flag
+                        ),
+                        read_rg_stream(process.stderr, stderr_buf, RG_MAX_BUFFER),
+                    ),
+                    timeout=RG_TIMEOUT,
+                )
+                await process.wait()
+            except asyncio.CancelledError:
+                await kill_rg_process(process)
+                raise
+            except TimeoutError:
+                await kill_rg_process(process)
+                timed_out = True
+
+            output = stdout_buf.decode("utf-8", errors="replace")
+            stderr_str = stderr_buf.decode("utf-8", errors="replace")
+
+            # rg exit codes: 0=matches found, 1=no matches, 2+=error
+            if not timed_out and process.returncode not in (0, 1):
+                return ToolError(
+                    message=f"Failed to glob. Error: {stderr_str}",
+                    brief="Glob failed",
+                )
+
+            message_prefix = ""
+            if stdout_truncated_flag[0]:
+                last_nl = output.rfind("\n")
+                output = output[:last_nl] if last_nl >= 0 else ""
+                message_prefix = "Output exceeded buffer limit. Some results omitted. "
+
+            if timed_out:
+                if not output.strip():
+                    return ToolError(
+                        message=(
+                            f"Glob timed out after {RG_TIMEOUT}s. "
+                            "Try a more specific path or pattern."
+                        ),
+                        brief="Glob timed out",
+                    )
+                message_prefix += f"Glob timed out after {RG_TIMEOUT}s. Partial results returned. "
+
+            # rg exit code 1 means no matches — return empty result
+            if not timed_out and (process.returncode == 1 or not output.strip()):
+                return ToolOk(
+                    output="",
+                    message=f"No matches found for pattern `{params.pattern}`.",
+                )
+
+            # Strip the './' prefix from ripgrep output lines to get relative paths
+            lines = [
+                os.path.normpath(line[2:] if line.startswith(("./", ".\\")) else line)
+                for line in output.splitlines()
+                if line
+            ]
+
+            # Sort by mtime descending (like OpenCode)
+            lines.sort(
+                key=lambda p: os.path.getmtime(os.path.join(search_dir, p))
+                if os.path.exists(os.path.join(search_dir, p))
+                else 0,
+                reverse=True,
+            )
+
+            # Apply MAX_MATCHES limit
+            message = f"{message_prefix}Found {len(lines)} matches for pattern `{params.pattern}`."
+            if len(lines) > MAX_MATCHES:
+                lines = lines[:MAX_MATCHES]
                 message += (
                     f" Only the first {MAX_MATCHES} matches are returned. "
                     "You may want to use a more specific pattern."
                 )
 
             return ToolOk(
-                output="\n".join(str(p.relative_to(dir_path)) for p in matches),
+                output="\n".join(lines),
                 message=message,
             )
 
+        except asyncio.CancelledError:
+            raise
         except Exception as e:
             logger.warning(
                 "Glob failed: pattern={pattern}: {error}", pattern=params.pattern, error=e

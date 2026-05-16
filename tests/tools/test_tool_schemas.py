@@ -290,18 +290,13 @@ def test_glob_params_schema(glob_tool: Glob):
         {
             "properties": {
                 "pattern": {
-                    "description": "Glob pattern to match files/directories.",
+                    "description": "Glob pattern to match files.",
                     "type": "string",
                 },
                 "directory": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
                     "description": "Absolute path to the directory to search in (defaults to working directory).",
-                },
-                "include_dirs": {
-                    "default": True,
-                    "description": "Whether to include directories in results.",
-                    "type": "boolean",
                 },
             },
             "required": ["pattern"],
