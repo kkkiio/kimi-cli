@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -426,7 +427,8 @@ async def load_agent(
                 description=subagent_spec.description,
                 agent_file=subagent_spec.path,
                 when_to_use=builtin_spec.when_to_use,
-                default_model=builtin_spec.model,
+                default_model=os.getenv(f"KIMI_{subagent_name.upper()}_MODEL_NAME")
+                or builtin_spec.model,
                 tool_policy=tool_policy,
             )
         )

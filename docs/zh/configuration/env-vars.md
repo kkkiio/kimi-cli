@@ -8,17 +8,18 @@ Kimi Code CLI 支持通过环境变量覆盖配置或控制运行行为。本页
 
 以下环境变量在使用 `kimi` 类型的供应商时生效，用于覆盖供应商和模型配置。
 
-| 环境变量 | 说明 |
-| --- | --- |
-| `KIMI_BASE_URL` | API 基础 URL |
-| `KIMI_API_KEY` | API 密钥 |
-| `KIMI_MODEL_NAME` | 模型标识符 |
-| `KIMI_MODEL_MAX_CONTEXT_SIZE` | 最大上下文长度（token 数） |
-| `KIMI_MODEL_CAPABILITIES` | 模型能力，逗号分隔（如 `thinking,image_in`） |
-| `KIMI_MODEL_TEMPERATURE` | 生成参数 `temperature` |
-| `KIMI_MODEL_TOP_P` | 生成参数 `top_p` |
-| `KIMI_MODEL_MAX_TOKENS` | 生成参数 `max_tokens` |
-| `KIMI_MODEL_THINKING_KEEP` | Moonshot `thinking.keep` 开关（Preserved Thinking），仅在 Thinking 模式下生效 |
+| 环境变量                          | 说明                                                                          |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `KIMI_BASE_URL`                   | API 基础 URL                                                                  |
+| `KIMI_API_KEY`                    | API 密钥                                                                      |
+| `KIMI_MODEL_NAME`                 | 模型标识符                                                                    |
+| `KIMI_MODEL_MAX_CONTEXT_SIZE`     | 最大上下文长度（token 数）                                                    |
+| `KIMI_MODEL_CAPABILITIES`         | 模型能力，逗号分隔（如 `thinking,image_in`）                                  |
+| `KIMI_MODEL_TEMPERATURE`          | 生成参数 `temperature`                                                        |
+| `KIMI_MODEL_TOP_P`                | 生成参数 `top_p`                                                              |
+| `KIMI_MODEL_MAX_TOKENS`           | 生成参数 `max_tokens`                                                         |
+| `KIMI_MODEL_THINKING_KEEP`        | Moonshot `thinking.keep` 开关（Preserved Thinking），仅在 Thinking 模式下生效 |
+| `KIMI_{SUBAGENT_NAME}_MODEL_NAME` | 子代理模型标识符                                                              |
 
 ### `KIMI_BASE_URL`
 
@@ -104,10 +105,10 @@ export KIMI_MODEL_THINKING_KEEP="all"
 
 以下环境变量在使用 `openai_legacy` 或 `openai_responses` 类型的供应商时生效。
 
-| 环境变量 | 说明 |
-| --- | --- |
+| 环境变量          | 说明         |
+| ----------------- | ------------ |
 | `OPENAI_BASE_URL` | API 基础 URL |
-| `OPENAI_API_KEY` | API 密钥 |
+| `OPENAI_API_KEY`  | API 密钥     |
 
 ### `OPENAI_BASE_URL`
 
@@ -127,12 +128,12 @@ export OPENAI_API_KEY="sk-xxx"
 
 ## 其他环境变量
 
-| 环境变量 | 说明 |
-| --- | --- |
-| `KIMI_SHARE_DIR` | 自定义共享目录路径（默认 `~/.kimi`） |
-| `KIMI_CLI_NO_AUTO_UPDATE` | 禁用所有更新相关功能 |
+| 环境变量                        | 说明                                    |
+| ------------------------------- | --------------------------------------- |
+| `KIMI_SHARE_DIR`                | 自定义共享目录路径（默认 `~/.kimi`）    |
+| `KIMI_CLI_NO_AUTO_UPDATE`       | 禁用所有更新相关功能                    |
 | `KIMI_CLI_PASTE_CHAR_THRESHOLD` | 粘贴文本折叠的字符数阈值（默认 `1000`） |
-| `KIMI_CLI_PASTE_LINE_THRESHOLD` | 粘贴文本折叠的行数阈值（默认 `15`） |
+| `KIMI_CLI_PASTE_LINE_THRESHOLD` | 粘贴文本折叠的行数阈值（默认 `15`）     |
 
 ### `KIMI_SHARE_DIR`
 
@@ -189,4 +190,3 @@ export KIMI_CLI_PASTE_LINE_THRESHOLD="2"
 
 注意：两个阈值的判断逻辑是"满足任一即折叠"（字符数 **或** 行数），因此只需调低行数阈值即可。不建议将字符数阈值设为很小的值（如 `1`），否则所有非空粘贴（包括单行短文本）都会被折叠。
 :::
-
